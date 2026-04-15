@@ -191,19 +191,48 @@
       position: fixed;
       background: #1a1d27;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.6rem 0.9rem;
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
       font-size: 0.8rem;
       pointer-events: none;
       opacity: 0;
       transition: opacity 0.15s;
       z-index: 100;
-      min-width: 140px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      min-width: 220px;
+      max-width: 270px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
     }
-    #map-tooltip .tt-country { font-weight: 700; color: var(--text); margin-bottom: 0.2rem; }
-    #map-tooltip .tt-count   { color: var(--primary); font-size: 1rem; font-weight: 800; }
-    #map-tooltip .tt-label   { color: var(--muted); font-size: 0.72rem; }
+    #map-tooltip .tt-country {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text);
+      margin-bottom: 0.5rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .tt-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 0.35rem;
+      gap: 0.5rem;
+    }
+    .tt-row .tt-lbl  { color: var(--muted); font-size: 0.72rem; }
+    .tt-row .tt-val  { font-weight: 700; font-size: 0.82rem; color: var(--text); text-align: right; }
+    .tt-row .tt-val.highlight { color: var(--green); }
+    .tt-context {
+      margin-top: 0.55rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .tt-source {
+      margin-top: 0.4rem;
+      font-size: 0.65rem;
+      color: #4a5568;
+    }
 
     /* ── Footer ── */
     footer {
@@ -391,8 +420,7 @@
   </div>
   <div id="map-tooltip">
     <div class="tt-country" id="tt-country"></div>
-    <div class="tt-count" id="tt-count"></div>
-    <div class="tt-label">active clients</div>
+    <div id="tt-body"></div>
   </div>
 
 </main>
@@ -571,47 +599,147 @@ new Chart(document.getElementById('vocChart'), {
 });
 
 // ── World Map ──
+
+// MRRP caseload counts
 const countryData = {
-  'Haiti':                          59,
+  'Haiti':                            59,
   'Democratic Republic of the Congo': 42,
-  'Afghanistan':                    32,
-  'Syria':                          10,
-  'Sudan':                           6,
-  'Iraq':                            4,
-  'Eritrea':                         3,
-  'Burundi':                         2,
-  'Nigeria':                         2,
-  'Rwanda':                          2,
-  'Somalia':                         2,
-  'Venezuela':                       2,
-  'Cameroon':                        1,
-  'Central African Republic':        1,
-  'Colombia':                        1,
-  'Guinea':                          1,
-  'Mali':                            1,
-  'Ukraine':                         1,
+  'Afghanistan':                      32,
+  'Syria':                            10,
+  'Sudan':                             6,
+  'Iraq':                              4,
+  'Eritrea':                           3,
+  'Burundi':                           2,
+  'Nigeria':                           2,
+  'Rwanda':                            2,
+  'Somalia':                           2,
+  'Venezuela':                         2,
+  'Cameroon':                          1,
+  'Central African Republic':          1,
+  'Colombia':                          1,
+  'Guinea':                            1,
+  'Mali':                              1,
+  'Ukraine':                           1,
 };
 
-// ISO numeric codes for each country
+// Per-country refugee context — UNHCR Global Trends 2024 & related reports
+// forciblyDisplaced: total forcibly displaced (refugees + IDPs) in millions
+// refugees: refugees/asylum-seekers abroad in millions
+// context: one-line crisis summary
+// source: UNHCR 2024 Global Trends Report (published June 2025)
+const refugeeStats = {
+  'Haiti': {
+    forciblyDisplaced: '1.1M IDPs',
+    refugees: '~310K abroad',
+    context: 'Gang violence & political collapse drove record internal displacement in 2024; one of the largest new IDP crises globally.',
+  },
+  'Democratic Republic of the Congo': {
+    forciblyDisplaced: '7.8M IDPs',
+    refugees: '~1M abroad',
+    context: 'Ongoing armed conflict in eastern DRC produced some of the largest new displacements of 2024 alongside simultaneous returns.',
+  },
+  'Afghanistan': {
+    forciblyDisplaced: '10.3M total',
+    refugees: '~6.4M abroad',
+    context: 'Third-largest displacement situation globally. Millions were forcibly returned in 2024, arriving in desperate conditions.',
+  },
+  'Syria': {
+    forciblyDisplaced: '13.5M total',
+    refugees: '~6.1M abroad',
+    context: 'Second-largest crisis globally. Assad\'s fall in Dec 2024 sparked hope — over 500K refugees began returning home by mid-2025.',
+  },
+  'Sudan': {
+    forciblyDisplaced: '14.3M total',
+    refugees: '~2.1M abroad',
+    context: 'World\'s largest displacement crisis as of 2024, surpassing Syria. Civil war since April 2023 has driven catastrophic displacement.',
+  },
+  'Iraq': {
+    forciblyDisplaced: '~1.2M IDPs',
+    refugees: '~300K abroad',
+    context: 'Residual displacement from ISIS conflict; many remain unable to return due to ongoing instability and destroyed infrastructure.',
+  },
+  'Eritrea': {
+    forciblyDisplaced: 'N/A (data limited)',
+    refugees: '~570K abroad',
+    context: 'One of the highest per-capita refugee rates globally. Indefinite military conscription remains the primary driver of flight.',
+  },
+  'Burundi': {
+    forciblyDisplaced: '~100K IDPs',
+    refugees: '~280K abroad',
+    context: 'Political violence and ethnic tensions since 2015 continue to displace Burundians, primarily to Tanzania and DRC.',
+  },
+  'Nigeria': {
+    forciblyDisplaced: '~3.3M IDPs',
+    refugees: '~90K abroad',
+    context: 'Boko Haram insurgency in the northeast and intercommunal violence in the Middle Belt drive large-scale internal displacement.',
+  },
+  'Rwanda': {
+    forciblyDisplaced: 'Minimal IDPs',
+    refugees: '~100K abroad',
+    context: 'Residual diaspora from the 1994 genocide; Rwanda also hosts ~135K refugees, primarily from DRC and Burundi.',
+  },
+  'Somalia': {
+    forciblyDisplaced: '~3.8M IDPs',
+    refugees: '~870K abroad',
+    context: 'Decades of conflict, Al-Shabaab activity, and climate shocks (drought/floods) sustain one of the world\'s longest displacement crises.',
+  },
+  'Venezuela': {
+    forciblyDisplaced: '~7.7M abroad',
+    refugees: '~7.7M abroad',
+    context: 'Largest displacement crisis in the Americas. Economic collapse and political repression have displaced over 7.7M Venezuelans since 2015.',
+  },
+  'Cameroon': {
+    forciblyDisplaced: '~1M IDPs',
+    refugees: '~110K abroad',
+    context: 'Anglophone separatist conflict in the Northwest/Southwest regions and Boko Haram spillover in the Far North drive displacement.',
+  },
+  'Central African Republic': {
+    forciblyDisplaced: '~500K IDPs',
+    refugees: '~730K abroad',
+    context: 'Decades of armed group conflict; CAR has one of the world\'s highest displacement rates relative to population.',
+  },
+  'Colombia': {
+    forciblyDisplaced: '~6.9M IDPs',
+    refugees: '~200K abroad',
+    context: 'Largest IDP population in the Western Hemisphere, driven by FARC splinter groups, ELN, and narco-paramilitary violence.',
+  },
+  'Guinea': {
+    forciblyDisplaced: 'Minimal',
+    refugees: '~15K abroad',
+    context: 'Political instability following the 2021 coup and ethnic tensions have increased vulnerability; hosts ~30K refugees from neighbors.',
+  },
+  'Mali': {
+    forciblyDisplaced: '~375K IDPs',
+    refugees: '~90K abroad',
+    context: 'Jihadist insurgency spreading from the north has destabilized central Mali, displacing hundreds of thousands since 2012.',
+  },
+  'Ukraine': {
+    forciblyDisplaced: '8.8M total',
+    refugees: '~6.7M abroad',
+    context: 'Fourth-largest displacement crisis globally. Russia\'s full-scale invasion since Feb 2022 produced Europe\'s largest refugee crisis since WWII.',
+  },
+};
+
+// ISO numeric codes
 const isoMap = {
-  'Haiti': '332',
+  'Haiti':                            '332',
   'Democratic Republic of the Congo': '180',
-  'Afghanistan': '004',
-  'Syria': '760',
-  'Sudan': '729',
-  'Iraq': '368',
-  'Eritrea': '232',
-  'Burundi': '108',
-  'Nigeria': '566',
-  'Rwanda': '646',
-  'Somalia': '706',
-  'Venezuela': '862',
-  'Cameroon': '120',
-  'Central African Republic': '140',
-  'Colombia': '170',
-  'Guinea': '324',
-  'Mali': '466',
-  'Ukraine': '804',
+  'Afghanistan':                      '004',
+  'Syria':                            '760',
+  'Sudan':                            '729',
+  'Iraq':                             '368',
+  'Eritrea':                          '232',
+  'Burundi':                          '108',
+  'Nigeria':                          '566',
+  'Rwanda':                           '646',
+  'Somalia':                          '706',
+  'Venezuela':                        '862',
+  'Cameroon':                         '120',
+  'Central African Republic':         '140',
+  'Colombia':                         '170',
+  'Guinea':                           '324',
+  'Mali':                             '466',
+  'Ukraine':                          '804',
 };
 
 const maxCount = Math.max(...Object.values(countryData));
@@ -619,12 +747,36 @@ const colorScale = d3.scaleSequential()
   .domain([0, maxCount])
   .interpolator(t => d3.interpolateRgb('#1e3a8a', '#34d399')(t));
 
-const tooltip  = document.getElementById('map-tooltip');
+const tooltip   = document.getElementById('map-tooltip');
 const ttCountry = document.getElementById('tt-country');
-const ttCount   = document.getElementById('tt-count');
+const ttBody    = document.getElementById('tt-body');
 
 const container = document.getElementById('map-container');
 const svg = d3.select('#world-map');
+
+function buildTooltip(name) {
+  const clients = countryData[name];
+  const stats   = refugeeStats[name] || {};
+  let html = `
+    <div class="tt-row">
+      <span class="tt-lbl">MRRP clients</span>
+      <span class="tt-val highlight">${clients}</span>
+    </div>`;
+  if (stats.forciblyDisplaced) html += `
+    <div class="tt-row">
+      <span class="tt-lbl">Forcibly displaced</span>
+      <span class="tt-val">${stats.forciblyDisplaced}</span>
+    </div>`;
+  if (stats.refugees) html += `
+    <div class="tt-row">
+      <span class="tt-lbl">Refugees abroad</span>
+      <span class="tt-val">${stats.refugees}</span>
+    </div>`;
+  if (stats.context) html += `
+    <div class="tt-context">${stats.context}</div>`;
+  html += `<div class="tt-source">Source: UNHCR Global Trends 2024</div>`;
+  return html;
+}
 
 function drawMap() {
   const W = container.clientWidth;
@@ -637,7 +789,6 @@ function drawMap() {
 
   const path = d3.geoPath().projection(projection);
 
-  // Reverse lookup: iso numeric -> country name
   const isoToName = {};
   Object.entries(isoMap).forEach(([name, iso]) => { isoToName[iso] = name; });
 
@@ -646,7 +797,6 @@ function drawMap() {
     .then(world => {
       svg.selectAll('*').remove();
 
-      // Ocean background
       svg.append('rect')
         .attr('width', W).attr('height', H)
         .attr('fill', '#0f1117');
@@ -671,13 +821,16 @@ function drawMap() {
           const name = isoToName[String(d.id).padStart(3,'0')];
           if (!name) return;
           ttCountry.textContent = name;
-          ttCount.textContent   = countryData[name];
+          ttBody.innerHTML = buildTooltip(name);
           tooltip.style.opacity = '1';
-          tooltip.style.left    = (event.clientX + 14) + 'px';
-          tooltip.style.top     = (event.clientY - 40) + 'px';
-          d3.select(this).attr('stroke', '#fff').attr('stroke-width', 1.2);
+          // keep tooltip on screen
+          const tx = Math.min(event.clientX + 16, window.innerWidth - 290);
+          const ty = Math.min(event.clientY - 20, window.innerHeight - 220);
+          tooltip.style.left = tx + 'px';
+          tooltip.style.top  = ty + 'px';
+          d3.select(this).attr('stroke', '#fff').attr('stroke-width', 1.5);
         })
-        .on('mouseleave', function(event, d) {
+        .on('mouseleave', function() {
           tooltip.style.opacity = '0';
           d3.select(this).attr('stroke', '#2e3347').attr('stroke-width', 0.4);
         });
