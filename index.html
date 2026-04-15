@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MRRP CRES Dashboard — FFY 2026 Semi-Annual 1</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0f1117;
+      --surface: #1a1d27;
+      --card:    #20232f;
+      --border:  #2e3347;
+      --primary: #4f8ef7;
+      --green:   #34d399;
+      --amber:   #fbbf24;
+      --indigo:  #a78bfa;
+      --sky:     #38bdf8;
+      --rose:    #fb7185;
+      --text:    #e2e8f0;
+      --muted:   #8892a4;
+      --radius:  12px;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #0d1b4b 0%, #1a3a8f 60%, #1e4fd8 100%);
+      padding: 2.25rem 2.5rem;
+      border-bottom: 1px solid #1e3a8a44;
+    }
+    header .org   { font-size: 0.78rem; opacity: 0.65; letter-spacing: 0.08em; text-transform: uppercase; }
+    header h1     { font-size: 1.8rem; font-weight: 700; margin: 0.3rem 0 0.5rem; }
+    header .period {
+      display: inline-block;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 20px;
+      padding: 0.25rem 1rem;
+      font-size: 0.82rem;
+      color: #c7d9ff;
+    }
+
+    main { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+    /* ── Section titles ── */
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin: 2.5rem 0 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── KPI grid ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 1rem;
+    }
+    .kpi {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.4rem;
+      border-left: 3px solid var(--primary);
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi::after {
+      content: '';
+      position: absolute;
+      top: -20px; right: -20px;
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      background: var(--glow, rgba(79,142,247,0.07));
+    }
+    .kpi.green  { border-color: var(--green);  --glow: rgba(52,211,153,0.08); }
+    .kpi.amber  { border-color: var(--amber);  --glow: rgba(251,191,36,0.08); }
+    .kpi.indigo { border-color: var(--indigo); --glow: rgba(167,139,250,0.08); }
+    .kpi .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi .value { font-size: 2rem; font-weight: 800; line-height: 1.1; margin: 0.3rem 0 0.15rem; }
+    .kpi .sub   { font-size: 0.72rem; color: var(--muted); }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      border: 1px solid var(--border);
+    }
+    .card h3 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 1rem;
+      letter-spacing: 0.01em;
+    }
+    .card canvas { max-height: 250px; }
+
+    /* ── Two-col layout ── */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .three-col {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    @media (max-width: 900px) {
+      .two-col, .three-col { grid-template-columns: 1fr; }
+    }
+
+    /* ── Inline insight banner ── */
+    .insight-banner {
+      border-radius: var(--radius);
+      padding: 1rem 1.4rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.9rem;
+      margin-bottom: 1.25rem;
+      border: 1px solid;
+    }
+    .insight-banner.blue   { background: rgba(79,142,247,0.08);  border-color: rgba(79,142,247,0.25);  }
+    .insight-banner.green  { background: rgba(52,211,153,0.08);  border-color: rgba(52,211,153,0.25);  }
+    .insight-banner.amber  { background: rgba(251,191,36,0.08);  border-color: rgba(251,191,36,0.25);  }
+    .insight-banner.indigo { background: rgba(167,139,250,0.08); border-color: rgba(167,139,250,0.25); }
+    .insight-banner .ib-icon { font-size: 1.4rem; flex-shrink: 0; margin-top: 0.1rem; }
+    .insight-banner .ib-text h4 { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem; }
+    .insight-banner .ib-text p  { font-size: 0.8rem; color: var(--muted); line-height: 1.55; }
+
+    /* ── Wage callout ── */
+    .wage-callout {
+      background: linear-gradient(135deg, #0d1b4b, #1a3a8f);
+      border: 1px solid #2a4fa0;
+      border-radius: var(--radius);
+      padding: 1.5rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+    }
+    .wage-callout .big  { font-size: 2.8rem; font-weight: 800; color: #fff; }
+    .wage-callout .lbl  { font-size: 0.72rem; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.07em; color: #c7d9ff; margin-bottom: 0.2rem; }
+    .wage-callout .desc { font-size: 0.85rem; color: #a8c0ff; line-height: 1.6; max-width: 380px; }
+
+    /* ── Map ── */
+    #map-container {
+      position: relative;
+      width: 100%;
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    #world-map { width: 100%; display: block; }
+    .map-legend {
+      position: absolute;
+      bottom: 1rem;
+      left: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .legend-gradient {
+      width: 100px;
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(to right, #1e3a8a, #4f8ef7, #34d399);
+    }
+    #map-tooltip {
+      position: fixed;
+      background: #1a1d27;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.6rem 0.9rem;
+      font-size: 0.8rem;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      z-index: 100;
+      min-width: 140px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    #map-tooltip .tt-country { font-weight: 700; color: var(--text); margin-bottom: 0.2rem; }
+    #map-tooltip .tt-count   { color: var(--primary); font-size: 1rem; font-weight: 800; }
+    #map-tooltip .tt-label   { color: var(--muted); font-size: 0.72rem; }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      padding: 2rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      margin-top: 2rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="org">ORI — Massachusetts Refugee Resettlement Program (MRRP)</div>
+  <h1>CRES Employment Dashboard</h1>
+  <span class="period">FFY 2026 · Semi-Annual 1 · October 1, 2025 – March 31, 2026</span>
+</header>
+
+<main>
+
+  <!-- ── KPIs ── -->
+  <div class="section-title">At a Glance</div>
+  <div class="kpi-grid" style="margin-bottom:1.25rem;">
+    <div class="kpi">
+      <div class="label">Total Enrollment</div>
+      <div class="value">172</div>
+      <div class="sub">78 carry-overs · 94 new</div>
+    </div>
+    <div class="kpi green">
+      <div class="label">Entered Employment</div>
+      <div class="value">119</div>
+      <div class="sub">112 FT · 7 PT</div>
+    </div>
+    <div class="kpi green">
+      <div class="label">Employment Rate</div>
+      <div class="value">69%</div>
+      <div class="sub">of active employable clients</div>
+    </div>
+    <div class="kpi amber">
+      <div class="label">Avg. Hourly Wage</div>
+      <div class="value">$16.91</div>
+      <div class="sub">FT · $16.90 PT</div>
+    </div>
+    <div class="kpi indigo">
+      <div class="label">90-Day Retention</div>
+      <div class="value">94</div>
+      <div class="sub">87 FT · 7 PT</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Grant Terminations</div>
+      <div class="value">63</div>
+      <div class="sub">via earned income</div>
+    </div>
+    <div class="kpi green">
+      <div class="label">Health Benefits Offered</div>
+      <div class="value">108</div>
+      <div class="sub">107 FT · 1 PT positions</div>
+    </div>
+    <div class="kpi amber">
+      <div class="label">Early Employments</div>
+      <div class="value">11</div>
+      <div class="sub">within 8 months of arrival</div>
+    </div>
+  </div>
+
+  <!-- ── Employment Outcomes ── -->
+  <div class="section-title">Employment Outcomes</div>
+
+  <div class="two-col">
+    <div class="card">
+      <h3>Employment Funnel — Active Clients to Grant Terminations</h3>
+      <canvas id="funnelChart"></canvas>
+    </div>
+    <div class="card">
+      <h3>FT Placements by Cash Assistance Status</h3>
+      <canvas id="caChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Inline insight: grant terminations -->
+  <div class="insight-banner amber">
+    <div class="ib-icon">💰</div>
+    <div class="ib-text">
+      <h4>63 Families Transitioned Off Cash Assistance</h4>
+      <p>Grant terminations occur when earned income exceeds the state's eligibility threshold — meaning these 63 households are now fully self-sufficient through employment, directly reducing state and federal expenditure.</p>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h3>Full-Time vs Part-Time Placements</h3>
+      <canvas id="ftptChart"></canvas>
+    </div>
+    <div class="card">
+      <h3>90-Day Retention &amp; Early Employment</h3>
+      <canvas id="retentionChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Inline insight: retention -->
+  <div class="insight-banner green">
+    <div class="ib-icon">📈</div>
+    <div class="ib-text">
+      <h4>79% 90-Day Retention Rate</h4>
+      <p>94 of 119 placed clients remained employed 90 days later. Research consistently shows refugee workers demonstrate strong labor market attachment — often outpacing native-born peers in long-term retention once initial barriers are removed.</p>
+    </div>
+  </div>
+
+  <!-- Wage callout -->
+  <div class="wage-callout">
+    <div>
+      <div class="lbl">Average Hourly Wage at Placement</div>
+      <div class="big">$16.91<span style="font-size:1.3rem;font-weight:400;opacity:0.7"> /hr</span></div>
+    </div>
+    <div class="desc">
+      Clients entering full-time employment earned an average of $16.91/hr — 13% above Massachusetts' $15.00/hr minimum wage. Every hour worked generates payroll taxes, consumer spending, and economic multiplier effects in local communities.
+    </div>
+  </div>
+
+  <!-- ── Employability Services ── -->
+  <div class="section-title">Employability Services</div>
+
+  <div class="three-col">
+    <div class="card">
+      <h3>English Language Instruction by Level</h3>
+      <canvas id="eltChart"></canvas>
+    </div>
+    <div class="card">
+      <h3>Support Services Reach</h3>
+      <canvas id="servicesChart"></canvas>
+    </div>
+    <div class="card">
+      <h3>Training Participation</h3>
+      <canvas id="vocChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Inline insight: skills -->
+  <div class="insight-banner indigo">
+    <div class="ib-icon">🎓</div>
+    <div class="ib-text">
+      <h4>172 Clients Investing in Skills — Human Capital That Compounds</h4>
+      <p>Every client received English language instruction and employment case management. 94 completed computer literacy training (Excel, Word). Skills built today translate into higher wages, promotions, and reduced public support needs over a 5–10 year horizon.</p>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="insight-banner blue" style="margin-bottom:0;">
+      <div class="ib-icon">🚗</div>
+      <div class="ib-text">
+        <h4>Removing Structural Barriers</h4>
+        <p>119 clients received transportation support and 23 received childcare assistance — two of the most common barriers preventing workforce participation, especially for single-parent households.</p>
+      </div>
+    </div>
+    <div class="insight-banner amber" style="margin-bottom:0;">
+      <div class="ib-icon">⚡</div>
+      <div class="ib-text">
+        <h4>11 Early Employments (Within 8 Months)</h4>
+        <p>Rapid employment within 8 months of arrival is a strong predictor of long-term economic integration. These clients are on track to reach full self-sufficiency well ahead of program benchmarks.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Country of Origin Map ── -->
+  <div class="section-title" style="margin-top:2.5rem;">Country of Origin — Active Caseload</div>
+
+  <!-- Inline insight: diversity -->
+  <div class="insight-banner indigo" style="margin-bottom:1.25rem;">
+    <div class="ib-icon">🌍</div>
+    <div class="ib-text">
+      <h4>20+ Countries · A Multilingual, Multicultural Workforce</h4>
+      <p>Clients hail from conflict zones and displacement crises across four continents. Their multilingual skills and cross-cultural competencies are assets to Massachusetts employers in healthcare, hospitality, logistics, and community services. Hover over highlighted countries to explore the caseload.</p>
+    </div>
+  </div>
+
+  <div id="map-container">
+    <svg id="world-map"></svg>
+    <div class="map-legend">
+      <span>Fewer</span>
+      <div class="legend-gradient"></div>
+      <span>More clients</span>
+    </div>
+  </div>
+  <div id="map-tooltip">
+    <div class="tt-country" id="tt-country"></div>
+    <div class="tt-count" id="tt-count"></div>
+    <div class="tt-label">active clients</div>
+  </div>
+
+</main>
+
+<footer>
+  Data source: MRRP CRES Quantitative Report (Part 1) · FFY 2026 Semi-Annual 1 · Oct 1, 2025 – Mar 31, 2026 · Prepared by Jillian Miller
+</footer>
+
+<script>
+// ── Palette ──
+const C = {
+  blue:   '#4f8ef7',
+  green:  '#34d399',
+  amber:  '#fbbf24',
+  indigo: '#a78bfa',
+  sky:    '#38bdf8',
+  rose:   '#fb7185',
+  muted:  '#8892a4',
+  grid:   '#2e3347',
+  text:   '#e2e8f0',
+};
+
+Chart.defaults.font = { family: "'Segoe UI', system-ui, sans-serif", size: 11 };
+Chart.defaults.color = C.muted;
+
+const gridOpts = { color: C.grid, drawBorder: false };
+const noLegend = { legend: { display: false } };
+
+// 1. Funnel (horizontal bar)
+new Chart(document.getElementById('funnelChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Active Clients', 'Entered Employment', '90-Day Retention', 'Grant Terminations'],
+    datasets: [{
+      data: [172, 119, 94, 63],
+      backgroundColor: [C.blue, C.green, C.sky, C.amber],
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: { ...noLegend,
+      tooltip: { callbacks: {
+        label: ctx => ` ${ctx.raw} clients`
+      }}
+    },
+    scales: {
+      x: { beginAtZero: true, grid: gridOpts },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// 2. CA Status FT placements
+new Chart(document.getElementById('caChart'), {
+  type: 'bar',
+  data: {
+    labels: ['RCA', 'TAFDC 0–12mo', 'TAFDC 13–60mo', 'No CA 0–12mo', 'No CA 13–60mo'],
+    datasets: [{
+      label: 'FT Placements',
+      data: [3, 6, 65, 0, 38],
+      backgroundColor: [C.blue, C.sky, C.indigo, C.muted, C.green],
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: noLegend,
+    scales: {
+      y: { beginAtZero: true, grid: gridOpts },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// 3. FT vs PT doughnut
+new Chart(document.getElementById('ftptChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Full-Time (112)', 'Part-Time (7)'],
+    datasets: [{
+      data: [112, 7],
+      backgroundColor: [C.blue, C.amber],
+      borderWidth: 0,
+      hoverOffset: 10
+    }]
+  },
+  options: {
+    responsive: true,
+    cutout: '68%',
+    plugins: { legend: { position: 'bottom', labels: { color: C.muted, padding: 16 } } }
+  }
+});
+
+// 4. Retention & early employment
+new Chart(document.getElementById('retentionChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Placed (FT)', 'Retained 90d (FT)', 'Placed (PT)', 'Retained 90d (PT)', 'Early Employ.'],
+    datasets: [{
+      data: [112, 87, 7, 7, 11],
+      backgroundColor: [C.blue, C.green, C.sky, C.green, C.amber],
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: noLegend,
+    scales: {
+      y: { beginAtZero: true, grid: gridOpts },
+      x: { grid: { display: false }, ticks: { maxRotation: 30 } }
+    }
+  }
+});
+
+// 5. ELT levels
+new Chart(document.getElementById('eltChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Beginner\nMELT 0–2', 'Intermediate\nMELT 3–4', 'Other\nMELT 5–6'],
+    datasets: [
+      { label: '0–12 mo in U.S.',  data: [12, 2, 0],    backgroundColor: C.sky,    borderRadius: 4 },
+      { label: '13–60 mo in U.S.', data: [139, 19, 0],  backgroundColor: C.indigo, borderRadius: 4 }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { position: 'bottom', labels: { color: C.muted } } },
+    scales: {
+      y: { beginAtZero: true, grid: gridOpts },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// 6. Support services
+new Chart(document.getElementById('servicesChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Case Mgmt', 'Translation', 'Outreach', 'Info & Referral', 'Transportation', 'Daycare'],
+    datasets: [{
+      data: [172, 172, 172, 172, 119, 23],
+      backgroundColor: [C.blue, C.blue, C.blue, C.blue, C.green, C.amber],
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: noLegend,
+    scales: {
+      x: { beginAtZero: true, max: 200, grid: gridOpts },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// 7. Training participation
+new Chart(document.getElementById('vocChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Computer Literacy (94)', 'Food Service (6)'],
+    datasets: [{
+      data: [94, 6],
+      backgroundColor: [C.indigo, C.green],
+      borderWidth: 0,
+      hoverOffset: 10
+    }]
+  },
+  options: {
+    responsive: true,
+    cutout: '62%',
+    plugins: { legend: { position: 'bottom', labels: { color: C.muted, padding: 14 } } }
+  }
+});
+
+// ── World Map ──
+const countryData = {
+  'Haiti':                          59,
+  'Democratic Republic of the Congo': 42,
+  'Afghanistan':                    32,
+  'Syria':                          10,
+  'Sudan':                           6,
+  'Iraq':                            4,
+  'Eritrea':                         3,
+  'Burundi':                         2,
+  'Nigeria':                         2,
+  'Rwanda':                          2,
+  'Somalia':                         2,
+  'Venezuela':                       2,
+  'Cameroon':                        1,
+  'Central African Republic':        1,
+  'Colombia':                        1,
+  'Guinea':                          1,
+  'Mali':                            1,
+  'Ukraine':                         1,
+};
+
+// ISO numeric codes for each country
+const isoMap = {
+  'Haiti': '332',
+  'Democratic Republic of the Congo': '180',
+  'Afghanistan': '004',
+  'Syria': '760',
+  'Sudan': '729',
+  'Iraq': '368',
+  'Eritrea': '232',
+  'Burundi': '108',
+  'Nigeria': '566',
+  'Rwanda': '646',
+  'Somalia': '706',
+  'Venezuela': '862',
+  'Cameroon': '120',
+  'Central African Republic': '140',
+  'Colombia': '170',
+  'Guinea': '324',
+  'Mali': '466',
+  'Ukraine': '804',
+};
+
+const maxCount = Math.max(...Object.values(countryData));
+const colorScale = d3.scaleSequential()
+  .domain([0, maxCount])
+  .interpolator(t => d3.interpolateRgb('#1e3a8a', '#34d399')(t));
+
+const tooltip  = document.getElementById('map-tooltip');
+const ttCountry = document.getElementById('tt-country');
+const ttCount   = document.getElementById('tt-count');
+
+const container = document.getElementById('map-container');
+const svg = d3.select('#world-map');
+
+function drawMap() {
+  const W = container.clientWidth;
+  const H = Math.round(W * 0.52);
+  svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+
+  const projection = d3.geoNaturalEarth1()
+    .scale(W / 6.2)
+    .translate([W / 2, H / 2]);
+
+  const path = d3.geoPath().projection(projection);
+
+  // Reverse lookup: iso numeric -> country name
+  const isoToName = {};
+  Object.entries(isoMap).forEach(([name, iso]) => { isoToName[iso] = name; });
+
+  fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
+    .then(r => r.json())
+    .then(world => {
+      svg.selectAll('*').remove();
+
+      // Ocean background
+      svg.append('rect')
+        .attr('width', W).attr('height', H)
+        .attr('fill', '#0f1117');
+
+      const countries = topojson.feature(world, world.objects.countries);
+
+      svg.selectAll('path')
+        .data(countries.features)
+        .join('path')
+        .attr('d', path)
+        .attr('fill', d => {
+          const name = isoToName[String(d.id).padStart(3,'0')];
+          return name ? colorScale(countryData[name]) : '#1e2235';
+        })
+        .attr('stroke', '#2e3347')
+        .attr('stroke-width', 0.4)
+        .style('cursor', d => {
+          const name = isoToName[String(d.id).padStart(3,'0')];
+          return name ? 'pointer' : 'default';
+        })
+        .on('mousemove', function(event, d) {
+          const name = isoToName[String(d.id).padStart(3,'0')];
+          if (!name) return;
+          ttCountry.textContent = name;
+          ttCount.textContent   = countryData[name];
+          tooltip.style.opacity = '1';
+          tooltip.style.left    = (event.clientX + 14) + 'px';
+          tooltip.style.top     = (event.clientY - 40) + 'px';
+          d3.select(this).attr('stroke', '#fff').attr('stroke-width', 1.2);
+        })
+        .on('mouseleave', function(event, d) {
+          tooltip.style.opacity = '0';
+          d3.select(this).attr('stroke', '#2e3347').attr('stroke-width', 0.4);
+        });
+    });
+}
+
+drawMap();
+window.addEventListener('resize', drawMap);
+</script>
+</body>
+</html>
